@@ -347,6 +347,7 @@ USE mpas_kind_types
                     TVG,TT,XXXVG,TVGL,SMG,CMCG,FLXHUMVG,FLXHUMT,      & ! H (add in urban-nbs)
                     lf_urb_s, z0_urb, vegfrac_in,                     & ! I (distributed aerodynamics)
                     EMISS )
+   USE, INTRINSIC :: ieee_arithmetic, ONLY: ieee_is_finite
    IMPLICIT NONE
 
    REAL(kind=RKIND), PARAMETER    :: CP=0.24          ! heat capacity of dry air  [cgs unit]  ! cal/g/c
@@ -811,7 +812,7 @@ USE mpas_kind_types
  !Calculate Building Width and Street Width Based on BEP formulation
  if(lb_urb.gt.lp_urb)THEN             ! building surface to plan area ratio > plain area fraction
   BW=2.*hgt_urb*lp_urb/(lb_urb-lp_urb)
-  SW=2.*hgt_urb*lp_urb*((frc_urb/lp_urb)-1.)/(lb_urb-lp_urb)
+  SW=BW*(1.0/lp_urb-1.0) ! lp/lb are already urban-area normalized in init
   !write(mesg,*) 'Building Width',BW
   !WRITE_MESSAGE(mesg)
   !write(mesg,*) 'Street Width',SW
@@ -866,8 +867,16 @@ USE mpas_kind_types
 
       ZDC = ZR * ( 1.0 + ( alpha_macd ** ( -R ) )  * ( R - 1.0 ) )             ! e.q 23 in Macdonald's (1998)
 
+      ! Retain at least 5 percent of roof height above displacement height.
+      ! Apply before all dependent roughness and canopy-wind calculations.
+      ZDC = MIN(ZDC, 0.95 * ZR) ! drag-OFF UCP branch only
+
       Z0C = ZR * ( 1.0 - ZDC/ZR ) * &
            exp (-(0.5 * beta_macd * Cd / (VonK**2) * ( 1.0-ZDC/ZR) * lambda_f )**(-0.5))         ! e.q 26 in Macdonald's (1998)
+
+      ! Background momentum roughness for sparse-building UCP sensitivity test.
+      ! Preserve morphology; prevent building-only roughness from vanishing.
+      Z0C = MAX(Z0C, 0.01) ! m; drag-OFF UCP branch only
      
       if(zo_check.eq.1)THEN
         write(mesg,*) 'Roughness Length NUDAPT',Z0C
@@ -1057,7 +1066,7 @@ USE mpas_kind_types
    IF (SSG > 0.0) THEN
 
      IF(SHADOW) THEN              ! shadow effects, calculate SLX
-       FAI=XLAT    !*PI/180.  CH: XLAT is radians in MPAS and degree in WRF
+       FAI=XLAT*PI/180.  ! XLAT_URB2D is degrees (latCell / degrad in MPAS driver).
        THEATAS=ABS(ASIN(COSZ))
        THEATAZ=ABS(ACOS(COSZ))
 
@@ -1648,6 +1657,11 @@ ENDIF
 
        DTB =  (GF*FY-F*GY)/(FX*GY-GX*FY)
        DTG = -(GF+GX*DTB)/GY
+
+       ! Independent experiment: cap each wall/road Newton increment at 5 K.
+       ! Leave non-finite increments visible to the existing diagnostics.
+       IF (ieee_is_finite(DTB)) DTB = SIGN(MIN(ABS(DTB),5.0),DTB)
+       IF (ieee_is_finite(DTG)) DTG = SIGN(MIN(ABS(DTG),5.0),DTG)
        
        TB = TBP + DTB
        TG = TGP + DTG
@@ -1661,6 +1675,12 @@ ENDIF
          TC1=RW*ALPHAC+RW*ALPHAG+W*ALPHAB
          TC2=RW*ALPHAC*TA+RW*ALPHAG*TGP+W*ALPHAB*TBP
          TC=TC2/TC1
+
+         ! Recompute saturation humidity at the final, step-limited temperatures.
+         ES=6.11*EXP((2.5*10.**6./461.51)*(TBP-273.15)/(273.15*TBP))
+         QS0B=0.622*ES/(PS-0.378*ES)
+         ES=6.11*EXP((2.5*10.**6./461.51)*(TGP-273.15)/(273.15*TGP))
+         QS0G=0.622*ES/(PS-0.378*ES)
 
          QC1=RW*ALPHAC+RW*ALPHAG*BETG+W*ALPHAB*BETB
          QC2=RW*ALPHAC*QA+RW*ALPHAG*BETG*QS0G+W*ALPHAB*BETB*QS0B

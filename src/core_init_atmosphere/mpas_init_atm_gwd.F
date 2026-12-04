@@ -1120,17 +1120,31 @@ module mpas_init_atm_gwd
       integer :: nw
       integer :: nt
 
+      ! Reject invalid dimensions before any array access or division.
+      if (nx <= 0 .or. ny <= 0) then
+         call mpas_log_write('Invalid terrain box size in get_ol1', messageType=MPAS_LOG_CRIT)
+         return
+      end if
+
       nw = 0
       nt = 0
 
-      do j=ny/4,3*ny/4
+      do j=max(1,ny/4),min(ny,3*ny/4)
          do i=1,nx
             if (box(i,j) > hc) nw = nw + 1
             nt = nt + 1
          end do
       end do
 
-      get_ol1 = real(nw,RKIND) / real(nt,RKIND)
+      if (nt > 0) then
+         get_ol1 = real(nw,RKIND) / real(nt,RKIND)
+      else
+         ! The directional subset may contain no available terrain pixels.
+         ! Use the full-box exceedance fraction as an isotropic fallback.
+         ! Do not enlarge the physical sampling footprint or invent pixels.
+         get_ol1 = real(count(box(1:nx,1:ny) > hc),RKIND) / &
+                    (real(nx,RKIND)*real(ny,RKIND))
+      end if
 
    end function get_ol1
 
@@ -1156,17 +1170,31 @@ module mpas_init_atm_gwd
       integer :: nw
       integer :: nt
 
+      ! Reject invalid dimensions before any array access or division.
+      if (nx <= 0 .or. ny <= 0) then
+         call mpas_log_write('Invalid terrain box size in get_ol2', messageType=MPAS_LOG_CRIT)
+         return
+      end if
+
       nw = 0
       nt = 0
 
       do j=1,ny
-         do i=nx/4,3*nx/4
+         do i=max(1,nx/4),min(nx,3*nx/4)
             if (box(i,j) > hc) nw = nw + 1
             nt = nt + 1
          end do
       end do
 
-      get_ol2 = real(nw,RKIND) / real(nt,RKIND)
+      if (nt > 0) then
+         get_ol2 = real(nw,RKIND) / real(nt,RKIND)
+      else
+         ! The directional subset may contain no available terrain pixels.
+         ! Use the full-box exceedance fraction as an isotropic fallback.
+         ! Do not enlarge the physical sampling footprint or invent pixels.
+         get_ol2 = real(count(box(1:nx,1:ny) > hc),RKIND) / &
+                    (real(nx,RKIND)*real(ny,RKIND))
+      end if
 
    end function get_ol2
 
@@ -1192,6 +1220,12 @@ module mpas_init_atm_gwd
       integer :: nw
       integer :: nt
 
+      ! Reject invalid dimensions before any array access or division.
+      if (nx <= 0 .or. ny <= 0) then
+         call mpas_log_write('Invalid terrain box size in get_ol3', messageType=MPAS_LOG_CRIT)
+         return
+      end if
+
       nw = 0
       nt = 0
 
@@ -1208,7 +1242,15 @@ module mpas_init_atm_gwd
          end do
       end do
 
-      get_ol3 = real(nw,RKIND) / real(nt,RKIND)
+      if (nt > 0) then
+         get_ol3 = real(nw,RKIND) / real(nt,RKIND)
+      else
+         ! The directional subset may contain no available terrain pixels.
+         ! Use the full-box exceedance fraction as an isotropic fallback.
+         ! Do not enlarge the physical sampling footprint or invent pixels.
+         get_ol3 = real(count(box(1:nx,1:ny) > hc),RKIND) / &
+                    (real(nx,RKIND)*real(ny,RKIND))
+      end if
 
    end function get_ol3
 
@@ -1234,6 +1276,12 @@ module mpas_init_atm_gwd
       integer :: nw
       integer :: nt
 
+      ! Reject invalid dimensions before any array access or division.
+      if (nx <= 0 .or. ny <= 0) then
+         call mpas_log_write('Invalid terrain box size in get_ol4', messageType=MPAS_LOG_CRIT)
+         return
+      end if
+
       nw = 0
       nt = 0
 
@@ -1250,7 +1298,15 @@ module mpas_init_atm_gwd
          end do
       end do
 
-      get_ol4 = real(nw,RKIND) / real(nt,RKIND)
+      if (nt > 0) then
+         get_ol4 = real(nw,RKIND) / real(nt,RKIND)
+      else
+         ! The directional subset may contain no available terrain pixels.
+         ! Use the full-box exceedance fraction as an isotropic fallback.
+         ! Do not enlarge the physical sampling footprint or invent pixels.
+         get_ol4 = real(count(box(1:nx,1:ny) > hc),RKIND) / &
+                    (real(nx,RKIND)*real(ny,RKIND))
+      end if
 
    end function get_ol4
 

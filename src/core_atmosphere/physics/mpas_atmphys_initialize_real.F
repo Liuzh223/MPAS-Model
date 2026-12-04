@@ -520,6 +520,7 @@
 
 !=================================================================================================================
  subroutine init_urban_param(mesh,fg,dminfo,dims,configs)
+ use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 !=================================================================================================================
 ! CenlinHe(2026-10-17): moved from WRF dyn_em/module_initialize_real.F to here
 
@@ -534,6 +535,7 @@
 
 !local variables:
  integer:: iCell, isurban_beg
+ logical :: ucp_valid
  character(len=StrKIND),pointer:: mminlu
  integer, pointer:: nCellsSolve
  integer, pointer:: isurban_lu
@@ -607,6 +609,39 @@
     lf_urb2d(2,iCell) = urb_param(97,iCell)
     lf_urb2d(3,iCell) = urb_param(98,iCell)
     lf_urb2d(4,iCell) = urb_param(99,iCell)
+
+    ! Experimental GloUCP conversion: grid-area inputs -> urban-area state.
+    ! Only during init, after reloading raw urb_param; never in restart reading.
+    ! Distributed-drag inputs retain their original interpretation.
+    if (.not. config_slucm_distributed_drag) then
+       ucp_valid = all(ieee_is_finite(urb_param(91:99,iCell))) .and. &
+                   ieee_is_finite(frc_urb2d(iCell))
+       if (ucp_valid) then
+          ucp_valid = frc_urb2d(iCell) > 0.0 .and. frc_urb2d(iCell) <= 1.0 .and. &
+                      lp_urb2d(iCell) > 0.0 .and. lp_urb2d(iCell) < frc_urb2d(iCell) .and. &
+                      lb_urb2d(iCell) > lp_urb2d(iCell)
+          ! Existing urban_var_init checks height, spread and LF positivity.
+          ! Retain the raw LB > LP check before normalization.
+       endif
+       if (ucp_valid) then
+          lp_urb2d(iCell) = lp_urb2d(iCell) / frc_urb2d(iCell)
+          lb_urb2d(iCell) = lb_urb2d(iCell) / frc_urb2d(iCell)
+          lf_urb2d(:,iCell) = lf_urb2d(:,iCell) / frc_urb2d(iCell)
+       else
+          if ((ivgtyp(iCell) == isurban_lu) .or. (ivgtyp(iCell) > isurban_beg)) then
+             call mpas_log_write('UCP_TABLE_FALLBACK: local_cell=$i raw_lp,frc=$r $r', &
+                  intArgs=(/iCell/), realArgs=(/lp_urb2d(iCell),frc_urb2d(iCell)/))
+          endif
+          ! Zero the complete morphology: urban_var_init/read_param use the LCZ table.
+          ! Keep frc and AHE unchanged; existing code handles invalid frc separately.
+          lp_urb2d(iCell) = 0.0
+          lb_urb2d(iCell) = 0.0
+          hgt_urb2d(iCell) = 0.0
+          mh_urb2d(iCell) = 0.0
+          stdh_urb2d(iCell) = 0.0
+          lf_urb2d(:,iCell) = 0.0
+       endif
+    endif
  enddo
 
  endif ! config_urban_static
