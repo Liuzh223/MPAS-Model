@@ -520,7 +520,6 @@
 
 !=================================================================================================================
  subroutine init_urban_param(mesh,fg,dminfo,dims,configs)
- use, intrinsic :: ieee_arithmetic, only: ieee_is_finite
 !=================================================================================================================
 ! CenlinHe(2026-10-17): moved from WRF dyn_em/module_initialize_real.F to here
 
@@ -609,22 +608,14 @@
     lf_urb2d(3,iCell) = urb_param(98,iCell)
     lf_urb2d(4,iCell) = urb_param(99,iCell)
 
-    ! Normalize raw grid-area inputs once; restart reading and drag-on skip this.
-    if (.not. config_slucm_distributed_drag) then
-       ! HGT=0 selects the existing urban_var_init morphology/table fallback.
-       hgt_urb2d(iCell) = 0.0
-       if (all(ieee_is_finite(urb_param(91:99,iCell))) .and. &
-           ieee_is_finite(frc_urb2d(iCell))) then
-          ! 0 < LP < frc implies frc > 0; keep the raw LB > LP check.
-          if (lp_urb2d(iCell) > 0.0 .and. lp_urb2d(iCell) < frc_urb2d(iCell) .and. &
-              frc_urb2d(iCell) <= 1.0 .and. lb_urb2d(iCell) > lp_urb2d(iCell)) then
-             lp_urb2d(iCell) = lp_urb2d(iCell) / frc_urb2d(iCell)
-             lb_urb2d(iCell) = lb_urb2d(iCell) / frc_urb2d(iCell)
-             lf_urb2d(:,iCell) = lf_urb2d(:,iCell) / frc_urb2d(iCell)
-             hgt_urb2d(iCell) = urb_param(94,iCell)
-          endif
-       endif
+    ! Normalize raw grid-area LP/LB/LF once, after reading urb_param.
+    ! urban_var_init keeps the original UCP checks and table fallback.
+    if (.not. config_slucm_distributed_drag .and. frc_urb2d(iCell) > 0.0) then
+       lp_urb2d(iCell) = lp_urb2d(iCell) / frc_urb2d(iCell)
+       lb_urb2d(iCell) = lb_urb2d(iCell) / frc_urb2d(iCell)
+       lf_urb2d(:,iCell) = lf_urb2d(:,iCell) / frc_urb2d(iCell)
     endif
+
  enddo
 
  endif ! config_urban_static
